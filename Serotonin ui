@@ -1,0 +1,161 @@
+-- gui remake by @! nfpw on discord
+local stored_fonts = {}
+gui_config = {
+    Color = Color3.fromRGB(173, 216, 230), -- light blue theme
+    Keybind = Enum.KeyCode.RightShift, -- UI toggle
+    Assets = false,
+    MinHeight = 100,
+    MaxHeight = 600,
+    InitialHeight = 400,
+    MinWidth = 300,
+    MaxWidth = 800,
+    InitialWidth = 500
+}
+
+for _, v in Enum.Font:GetEnumItems() do
+    table.insert(stored_fonts, v.Name)
+end
+
+local library = loadstring(game:HttpGet("https://raw.githubusercontent.com/nfpw/XXSCRIPT/refs/heads/main/Library/Module.lua"))()
+local window = library:CreateWindow(gui_config, gethui())
+library:SetWindowName("Serotonin") -- GUI title
+
+-- Tabs
+local tabs = {
+    aiming = window:CreateTab("Aiming"),
+    visuals = window:CreateTab("Visuals"),
+    configs = window:CreateTab("Configs") -- new tab
+}
+
+-- Sections
+local sections = {
+    aiming_section = tabs.aiming:CreateSection("Aiming Settings"),
+    visuals_section = tabs.visuals:CreateSection("ESP Settings"),
+    configs_section = tabs.configs:CreateSection("Text Configs")
+}
+
+-- Config table
+local config = {
+    Smoothness = 0.2,
+    Prediction = 0.1, -- decimal 0-1
+    Shake = 0,
+    ESP = {Name = true, Box = false, Skeleton = false},
+    CamlockEnabled = false
+}
+
+-- Textboxes instead of sliders
+sections.aiming_section:CreateTextBox("Smoothness (0-1)", tostring(config.Smoothness), false, function(value)
+    local num = tonumber(value)
+    if num then config.Smoothness = num end
+end)
+sections.aiming_section:CreateTextBox("Prediction (0-1)", tostring(config.Prediction), false, function(value)
+    local num = tonumber(value)
+    if num then config.Prediction = num end
+end)
+sections.aiming_section:CreateTextBox("Shake (0-1)", tostring(config.Shake), false, function(value)
+    local num = tonumber(value)
+    if num then config.Shake = num end
+end)
+
+-- Visuals toggles
+sections.visuals_section:CreateToggle("Name ESP", true, function(state)
+    config.ESP.Name = state
+end)
+sections.visuals_section:CreateToggle("Box ESP", false, function(state)
+    config.ESP.Box = state
+end)
+sections.visuals_section:CreateToggle("Skeleton ESP", false, function(state)
+    config.ESP.Skeleton = state
+end)
+
+-- Configs tab: Textbox for naming new config
+local cfgNameBox = sections.configs_section:CreateTextBox("Config Name", "", false, function(value)
+    -- just store text input
+end)
+
+-- Dropdown to select saved configs
+local savedConfigs = {"Default"} -- placeholder, add your saved config names here
+local selectedCfg = "Default"
+sections.configs_section:CreateDropdown("Select Config", savedConfigs, function(value)
+    selectedCfg = value
+end, "Default", false)
+
+-- Buttons to save/load configs
+sections.configs_section:CreateButton("Save Config", function()
+    local name = cfgNameBox:GetText()
+    if name and name ~= "" then
+        print("Saving config as", name, config)
+        table.insert(savedConfigs, name) -- add to dropdown
+    else
+        print("Please enter a name for the config")
+    end
+end)
+sections.configs_section:CreateButton("Load Config", function()
+    print("Loading config:", selectedCfg)
+    -- here you would apply the config values
+end)
+
+-- Movable Serotonin Button
+local serotonin_button = Instance.new("TextButton")
+serotonin_button.Size = UDim2.new(0, 150, 0, 50)
+serotonin_button.Position = UDim2.new(0.5, -75, 0.9, 0)
+serotonin_button.BackgroundColor3 = Color3.fromRGB(173, 216, 230)
+serotonin_button.Text = "serotonin"
+serotonin_button.Font = Enum.Font.Cartoon
+serotonin_button.TextColor3 = Color3.fromRGB(255, 255, 255)
+serotonin_button.TextScaled = true
+serotonin_button.TextStrokeTransparency = 0
+serotonin_button.Active = true
+serotonin_button.Draggable = true
+serotonin_button.Parent = game.CoreGui
+
+-- Camlock logic
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Camera = workspace.CurrentCamera
+local localPlayer = Players.LocalPlayer
+
+local function getNearestPlayer()
+    local closestPlayer = nil
+    local shortestDistance = math.huge
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local screenPos, onScreen = Camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+            if onScreen then
+                local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+                local distance = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                if distance < shortestDistance then
+                    shortestDistance = distance
+                    closestPlayer = player
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- Button click toggles camlock
+serotonin_button.MouseButton1Click:Connect(function()
+    config.CamlockEnabled = not config.CamlockEnabled
+end)
+
+-- Camlock update loop
+RunService.RenderStepped:Connect(function()
+    if config.CamlockEnabled then
+        local target = getNearestPlayer()
+        if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+            local root = target.Character.HumanoidRootPart
+            local predictedPos = root.Position + root.Velocity * config.Prediction
+            local goalCFrame = CFrame.new(Camera.CFrame.Position, predictedPos)
+            Camera.CFrame = Camera.CFrame:Lerp(goalCFrame, config.Smoothness)
+        end
+    end
+end)
+
+-- UI toggle with RightShift
+local UIS = game:GetService("UserInputService")
+UIS.InputBegan:Connect(function(input, gpe)
+    if input.KeyCode == gui_config.Keybind and not gpe then
+        window:SetVisible(not window:GetVisible())
+    end
+end)
